@@ -41,6 +41,7 @@ tests =
     , TestLabel "ParamConv" . testParamConvFloat
     , TestLabel "ParamConv" . testParamConvDateTime
     , TestLabel "ParamConv" . testParamConvUTCTimeText
+    , TestLabel "ParamConv" . testParamConvUTCTimeAll
     , TestLabel "ParamConv" . testParamConvBools
     , TestLabel "ParamConv" . testParamConvToRow
     , TestLabel "ParamConv" . testParamConvFromRow

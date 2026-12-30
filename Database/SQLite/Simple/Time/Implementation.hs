@@ -13,6 +13,7 @@
 
 module Database.SQLite.Simple.Time.Implementation (
     parseUTCTime
+  , parseUTCTimeSlow
   , parseDay
   , utcTimeToBuilder
   , utcTimeToText
@@ -42,7 +43,10 @@ import           Unsafe.Coerce
 infixr 5 ++
 
 parseUTCTime   :: T.Text -> Either String UTCTime
-parseUTCTime t = maybe (A.parseOnly (getUTCTime <* A.endOfInput) t) Right (utcTimeFromText t)
+parseUTCTime t = maybe (parseUTCTimeSlow t) Right (utcTimeFromText t)
+
+parseUTCTimeSlow :: T.Text -> Either String UTCTime
+parseUTCTimeSlow = A.parseOnly (getUTCTime <* A.endOfInput)
 
 utcTimeFromText :: T.Text -> Maybe UTCTime
 utcTimeFromText t = case T.unpack t of
@@ -170,7 +174,7 @@ utcTimeToBuilder (UTCTime day time) =
 
 utcTimeToText :: UTCTime -> T.Text
 utcTimeToText t@(UTCTime day time) = case toGregorian day of
-    (y, m, d) | 0 <= y && y < 10000 ->
+    (y, m, d) | 0 <= y && y < 10000 && 0 <= time && time < 86440 ->
       let TimeOfDay h i (MkFixed ps) = timeToTimeOfDay time
           (s, f) = ps `quotRem` 1000000000000
        in T.pack $ pad 4 y ++ "-" ++ pad 2 m ++ "-" ++ pad 2 d ++ " " ++ pad 2 h ++ ":" ++ pad 2 i ++ ":" ++ pad 2 s ++ fraction f

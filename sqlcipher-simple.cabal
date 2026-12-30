@@ -107,6 +107,7 @@ test-suite test
 
   build-depends: base
                , base16-bytestring
+               , blaze-builder
                , bytestring >= 0.9
                , directory
                , HUnit

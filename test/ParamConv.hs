@@ -13,6 +13,7 @@ module ParamConv (
   , testParamConvBools
   , testParamConvDateTime
   , testParamConvUTCTimeText
+  , testParamConvUTCTimeAll
   , testParamConvFromRow
   , testParamConvToRow
   , testParamConvComposite
@@ -24,7 +25,9 @@ import           Data.Int
 import           Data.Word
 import           Data.Time
 import qualified Data.Text as T
-import           Database.SQLite.Simple.Time (parseUTCTime, utcTimeToText)
+import           Blaze.ByteString.Builder (toByteString)
+import           Data.Text.Encoding (decodeUtf8)
+import           Database.SQLite.Simple.Time (parseUTCTime, parseUTCTimeSlow, utcTimeToBuilder, utcTimeToText)
 import           Database.SQLite.Simple.Types (Null(..))
 
 import Common
@@ -193,6 +196,21 @@ testParamConvUTCTimeText TestEnv{..} = TestCase $ do
       , "2026-12-30 00:00:00.x"
       , "2026-12-30 00:00:00 "
       ]
+
+testParamConvUTCTimeAll :: TestEnv -> Test
+testParamConvUTCTimeAll _ = TestCase $ do
+  forM_ times $ \t ->
+    assertEqual (show t) (decodeUtf8 . toByteString $ utcTimeToBuilder t) (utcTimeToText t)
+  forM_ (map utcTimeToText times ++ concatMap changed sample) $ \s ->
+    assertEqual (T.unpack s) (parseUTCTimeSlow s) (parseUTCTime s)
+  where
+    sec = 1000000000000
+    years = [0, 1, 5, 999, 1000, 2026, 9999, 10000, -1]
+    seconds = [0, 997 .. 86399] ++ [86399, 86400]
+    fractions = 0 : 1 : [10 ^ k | k <- [0 .. 11 :: Int]] ++ [10 ^ k - 1 | k <- [1 .. 12 :: Int]]
+    times = [UTCTime (fromGregorian y 1 1) (picosecondsToDiffTime $ s * sec + f) | y <- years, s <- seconds, f <- fractions]
+    sample = [utcTimeToText $ UTCTime (fromGregorian y 12 31) (picosecondsToDiffTime $ s * sec + f) | y <- [0, 2026, 9999, 10000], s <- [0, 6979 .. 86399] ++ [86400], f <- [0, 1, 500000000000, sec - 1]]
+    changed s = [T.take i s <> T.singleton c <> T.drop (i + 1) s | i <- [0 .. T.length s - 1], c <- " -:.TZ+0123456789a\x663"]
 
 
 testParamConvBools :: TestEnv -> Test
