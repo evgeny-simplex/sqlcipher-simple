@@ -15,11 +15,12 @@ module Database.SQLite.Simple.Time.Implementation (
     parseUTCTime
   , parseDay
   , utcTimeToBuilder
+  , utcTimeToText
   , dayToBuilder
   , timeOfDayToBuilder
   , timeZoneToBuilder
   ) where
-import           Blaze.ByteString.Builder (Builder)
+import           Blaze.ByteString.Builder (Builder, toByteString)
 import           Blaze.ByteString.Builder.Char8 (fromChar)
 import           Blaze.Text.Int (integral)
 import           Control.Applicative
@@ -28,8 +29,10 @@ import qualified Data.Attoparsec.Text as A
 import           Data.Bits ((.&.))
 import           Data.ByteString.Internal (w2c)
 import           Data.Char (isDigit, ord)
-import           Data.Fixed (Pico)
+import           Data.Fixed (Fixed (MkFixed), Pico)
+import           Data.List (dropWhileEnd)
 import qualified Data.Text as T
+import           Data.Text.Encoding (decodeUtf8)
 import           Data.Time hiding (getTimeZone, getZonedTime)
 import           Prelude hiding (take, (++))
 import           Unsafe.Coerce
@@ -39,7 +42,26 @@ import           Unsafe.Coerce
 infixr 5 ++
 
 parseUTCTime   :: T.Text -> Either String UTCTime
-parseUTCTime   = A.parseOnly (getUTCTime <* A.endOfInput)
+parseUTCTime t = maybe (A.parseOnly (getUTCTime <* A.endOfInput) t) Right (utcTimeFromText t)
+
+utcTimeFromText :: T.Text -> Maybe UTCTime
+utcTimeFromText t = case T.unpack t of
+    [y1,y2,y3,y4,'-',m1,m2,'-',d1,d2,' ',h1,h2,':',i1,i2,':',s1,s2] ->
+      utcTime [y1,y2,y3,y4] [m1,m2] [d1,d2] [h1,h2] [i1,i2] [s1,s2] ""
+    (y1:y2:y3:y4:'-':m1:m2:'-':d1:d2:' ':h1:h2:':':i1:i2:':':s1:s2:'.':f)
+      | not (null f) && length f <= 12 ->
+          utcTime [y1,y2,y3,y4] [m1,m2] [d1,d2] [h1,h2] [i1,i2] [s1,s2] f
+    _ -> Nothing
+  where
+    utcTime y m d h i s f
+      | all (all isDigit) [y, m, d, h, i, s, f] = do
+          day <- fromGregorianValid (num y) (num m) (num d)
+          let picos = num s * 1000000000000 + num f * 10 ^ (12 - length f)
+          tod <- makeTimeOfDayValid (num h) (num i) (MkFixed picos)
+          return $! UTCTime day (timeOfDayToTime tod)
+      | otherwise = Nothing
+    num :: Num n => String -> n
+    num = foldl (\a c -> 10 * a + digit c) 0
 
 parseDay :: T.Text -> Either String Day
 parseDay = A.parseOnly (getDay <* A.endOfInput)
@@ -145,6 +167,19 @@ timeZoneToBuilder tz
 utcTimeToBuilder :: UTCTime -> Builder
 utcTimeToBuilder (UTCTime day time) =
     dayToBuilder day ++ fromChar ' ' ++ timeOfDayToBuilder (timeToTimeOfDay time)
+
+utcTimeToText :: UTCTime -> T.Text
+utcTimeToText t@(UTCTime day time) = case toGregorian day of
+    (y, m, d) | 0 <= y && y < 10000 ->
+      let TimeOfDay h i (MkFixed ps) = timeToTimeOfDay time
+          (s, f) = ps `quotRem` 1000000000000
+       in T.pack $ pad 4 y ++ "-" ++ pad 2 m ++ "-" ++ pad 2 d ++ " " ++ pad 2 h ++ ":" ++ pad 2 i ++ ":" ++ pad 2 s ++ fraction f
+    _ -> decodeUtf8 $ toByteString $ utcTimeToBuilder t
+  where
+    fraction 0 = ""
+    fraction f = '.' : dropWhileEnd (== '0') (pad 12 f)
+    pad :: Show n => Int -> n -> String
+    pad n x = let s = show x in replicate (n - length s) '0' ++ s
 
 showSeconds :: Pico -> Builder
 showSeconds xyz

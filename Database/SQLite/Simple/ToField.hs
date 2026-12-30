@@ -128,7 +128,7 @@ instance ToField LT.Text where
     {-# INLINE toField #-}
 
 instance ToField UTCTime where
-    toField = SQLText . T.decodeUtf8 . toByteString . utcTimeToBuilder
+    toField = SQLText . utcTimeToText
     {-# INLINE toField #-}
 
 instance ToField Day where

@@ -12,15 +12,19 @@ module ParamConv (
   , testParamConvFloat
   , testParamConvBools
   , testParamConvDateTime
+  , testParamConvUTCTimeText
   , testParamConvFromRow
   , testParamConvToRow
   , testParamConvComposite
   , testParamNamed) where
 
+import           Control.Monad (forM_)
+import           Data.Either (isLeft)
 import           Data.Int
 import           Data.Word
 import           Data.Time
 import qualified Data.Text as T
+import           Database.SQLite.Simple.Time (parseUTCTime, utcTimeToText)
 import           Database.SQLite.Simple.Types (Null(..))
 
 import Common
@@ -140,6 +144,55 @@ testParamConvDateTime TestEnv{..} = TestCase $ do
   [_,(t1,t2)] <- query_ conn "SELECT t1,t2 from dt" :: IO [(Day, UTCTime)]
   assertEqual "day" (read "2012-08-12" :: Day) t1
   assertEqual "day" (read "2012-08-12 01:01:01 UTC" :: UTCTime) t2
+
+testParamConvUTCTimeText :: TestEnv -> Test
+testParamConvUTCTimeText TestEnv{..} = TestCase $ do
+  forM_ written $ \(t, s) -> do
+    assertEqual "written" s (utcTimeToText t)
+    assertEqual "read" (Right t) (parseUTCTime s)
+    [Only r] <- query conn "SELECT ?" (Only t) :: IO [Only T.Text]
+    assertEqual "bound" s r
+  forM_ other $ \(s, t) -> assertEqual (T.unpack s) (Right t) (parseUTCTime s)
+  forM_ invalid $ \s -> assertBool (T.unpack s) (isLeft $ parseUTCTime s)
+  where
+    at y m d s = UTCTime (fromGregorian y m d) (picosecondsToDiffTime s)
+    sec = 1000000000000
+    written =
+      [ (at 2026 12 30 0, "2026-12-30 00:00:00")
+      , (at 2026 12 30 (3723 * sec), "2026-12-30 01:02:03")
+      , (at 2026 12 30 (3723 * sec + 500000000000), "2026-12-30 01:02:03.5")
+      , (at 2026 12 30 (3723 * sec + 120000000000), "2026-12-30 01:02:03.12")
+      , (at 2026 12 30 (3723 * sec + 123456000000), "2026-12-30 01:02:03.123456")
+      , (at 2026 12 30 (3723 * sec + 1000000), "2026-12-30 01:02:03.000001")
+      , (at 2026 12 30 (3723 * sec + 123456700000), "2026-12-30 01:02:03.1234567")
+      , (at 2026 12 30 (3723 * sec + 100000000001), "2026-12-30 01:02:03.100000000001")
+      , (at 2026 12 30 (3723 * sec + 1), "2026-12-30 01:02:03.000000000001")
+      , (at 2026 12 30 (86399 * sec + 999999999999), "2026-12-30 23:59:59.999999999999")
+      , (at 2026 12 30 (86400 * sec + 500000000000), "2026-12-30 23:59:60.5")
+      , (at 2024 2 29 (59 * sec), "2024-02-29 00:00:59")
+      , (at 5 1 1 0, "0005-01-01 00:00:00")
+      , (at 12026 1 1 0, "12026-01-01 00:00:00")
+      ]
+    other =
+      [ ("2026-12-30T01:02:03", at 2026 12 30 (3723 * sec))
+      , ("2026-12-30 01:02:03Z", at 2026 12 30 (3723 * sec))
+      , ("2026-12-30 01:02:03+01:00", at 2026 12 30 (123 * sec))
+      , ("2026-12-30 01:02", at 2026 12 30 (3720 * sec))
+      , ("2026-12-30 01:02:03.1234567890129", at 2026 12 30 (3723 * sec + 123456789012))
+      , ("12026-12-30 01:02:03.5", at 12026 12 30 (3723 * sec + 500000000000))
+      ]
+    invalid =
+      [ "2026-13-01 00:00:00"
+      , "2026-02-29 00:00:00"
+      , "2026-12-30 24:00:00"
+      , "2026-12-30 00:60:00"
+      , "2026-12-30 00:00:61"
+      , "2026-12-3a 00:00:00"
+      , "026-12-30 00:00:00"
+      , "2026-12-30 00:00:00."
+      , "2026-12-30 00:00:00.x"
+      , "2026-12-30 00:00:00 "
+      ]
 
 
 testParamConvBools :: TestEnv -> Test

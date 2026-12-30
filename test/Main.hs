@@ -40,6 +40,7 @@ tests =
     , TestLabel "ParamConv" . testParamConvIntWidthsFromField
     , TestLabel "ParamConv" . testParamConvFloat
     , TestLabel "ParamConv" . testParamConvDateTime
+    , TestLabel "ParamConv" . testParamConvUTCTimeText
     , TestLabel "ParamConv" . testParamConvBools
     , TestLabel "ParamConv" . testParamConvToRow
     , TestLabel "ParamConv" . testParamConvFromRow
