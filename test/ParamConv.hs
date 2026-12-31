@@ -206,7 +206,7 @@ testParamConvUTCTimeAll _ = TestCase $ do
   where
     sec = 1000000000000
     years = [0, 1, 5, 999, 1000, 2026, 9999, 10000, -1]
-    seconds = [0, 997 .. 86399] ++ [86399, 86400]
+    seconds = [0, 997 .. 86399] ++ [86399, 86400, 86439, 86440, 90000, -1]
     fractions = 0 : 1 : [10 ^ k | k <- [0 .. 11 :: Int]] ++ [10 ^ k - 1 | k <- [1 .. 12 :: Int]]
     times = [UTCTime (fromGregorian y 1 1) (picosecondsToDiffTime $ s * sec + f) | y <- years, s <- seconds, f <- fractions]
     sample = [utcTimeToText $ UTCTime (fromGregorian y 12 31) (picosecondsToDiffTime $ s * sec + f) | y <- [0, 2026, 9999, 10000], s <- [0, 6979 .. 86399] ++ [86400], f <- [0, 1, 500000000000, sec - 1]]
