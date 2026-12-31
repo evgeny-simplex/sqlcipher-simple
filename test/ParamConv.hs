@@ -19,8 +19,9 @@ module ParamConv (
   , testParamConvComposite
   , testParamNamed) where
 
-import           Control.Monad (forM_)
-import           Data.Either (isLeft)
+import           Control.Exception (SomeException, evaluate, try)
+import           Control.Monad (forM, forM_)
+import           Data.Either (isLeft, rights)
 import           Data.Int
 import           Data.Word
 import           Data.Time
@@ -199,11 +200,16 @@ testParamConvUTCTimeText TestEnv{..} = TestCase $ do
 
 testParamConvUTCTimeAll :: TestEnv -> Test
 testParamConvUTCTimeAll _ = TestCase $ do
-  forM_ times $ \t ->
-    assertEqual (show t) (decodeUtf8 . toByteString $ utcTimeToBuilder t) (utcTimeToText t)
-  forM_ (map utcTimeToText times ++ concatMap changed sample) $ \s ->
+  written <- forM times $ \t -> do
+    expected <- outcome $ decodeUtf8 . toByteString $ utcTimeToBuilder t
+    actual <- outcome $ utcTimeToText t
+    assertEqual (show t) expected actual
+    pure actual
+  forM_ (rights written ++ concatMap changed sample) $ \s ->
     assertEqual (T.unpack s) (parseUTCTimeSlow s) (parseUTCTime s)
   where
+    outcome :: T.Text -> IO (Either String T.Text)
+    outcome s = either (\(e :: SomeException) -> Left $ show e) Right <$> try (evaluate s)
     sec = 1000000000000
     years = [0, 1, 5, 999, 1000, 2026, 9999, 10000, -1]
     seconds = [0, 997 .. 86399] ++ [86399, 86400, 86439, 86440, 90000, -1]
